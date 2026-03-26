@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MathBeat - Student App (Cloud Sync)</title>
+<meta name="description" content="Math practice app with cloud sync">
+<meta name="theme-color" content="#6366f1">
+<style>
+:root{--bg:#f0f4ff;--card:#fff;--accent:#6366f1;--success:#10b981;--error:#ef4444;--muted:#64748b;--text:#1e293b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:linear-gradient(135deg,var(--bg) 0%,#e8f0fe 100%);color:var(--text);min-height:100vh;padding:20px}
+.container{max-width:1100px;margin:0 auto}
+.sync-indicator{position:fixed;top:20px;left:20px;background:var(--card);border:2px solid var(--success);border-radius:12px;padding:8px 12px;font-size:0.85rem;font-weight:700;box-shadow:0 4px 15px rgba(16,185,129,0.3);z-index:999;display:flex;align-items:center;gap:6px;transition:all 0.3s}
+.sync-indicator.syncing{border-color:#f59e0b;background:#fffbeb}
+.sync-indicator.error{border-color:var(--error);background:#fef2f2}
+.sync-indicator.offline{border-color:var(--muted);background:#f1f5f9}
+.sound-toggle{position:fixed;top:20px;right:20px;background:var(--card);border:2px solid var(--accent);border-radius:50%;width:50px;height:50px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:1.5rem;box-shadow:0 4px 15px rgba(99,102,241,0.3);z-index:999;transition:transform 0.3s}
+.sound-toggle:hover{transform:scale(1.1)}
+.sound-toggle.muted{background:var(--error);border-color:#dc2626}
+.card{background:var(--card);border-radius:20px;padding:28px;box-shadow:0 10px 40px rgba(99,102,241,0.1);margin-bottom:20px}
+.center{text-align:center}
+.emoji{font-size:5rem;margin-bottom:16px;animation:float 3s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+h1{font-size:2.5rem;margin:12px 0;background:linear-gradient(135deg,var(--accent),#4f46e5);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;font-weight:900}
+h2{font-size:1.8rem;color:var(--accent);font-weight:800}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:14px 28px;border-radius:14px;border:none;cursor:pointer;font-weight:700;font-size:1rem;transition:all 0.2s;font-family:inherit}
+.btn:hover{transform:translateY(-2px)}
+.btn-primary{background:linear-gradient(135deg,#818cf8,var(--accent));color:white;box-shadow:0 6px 20px rgba(99,102,241,0.3)}
+.btn-secondary{background:transparent;border:2px solid var(--accent);color:var(--accent)}
+.screen{display:none}
+.screen.active{display:block;animation:fadeIn 0.3s}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+label{display:block;font-weight:700;color:#4f46e5;margin-bottom:8px;font-size:0.95rem}
+input,select{width:100%;padding:14px;border-radius:12px;border:2px solid #e2e8f0;background:#fafbff;font-size:1rem;margin-bottom:14px;font-family:inherit}
+input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(99,102,241,0.1)}
+.small{font-size:0.95rem;color:var(--muted)}
+.game-top{display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between;margin-bottom:20px}
+.stat-box{background:linear-gradient(135deg,#f8faff,#eef2ff);padding:14px 18px;border-radius:14px;min-width:120px;text-align:center;border:2px solid rgba(99,102,241,0.1)}
+.stat-label{font-size:0.85rem;color:var(--muted);font-weight:600;text-transform:uppercase}
+.stat-value{font-weight:900;font-size:1.5rem;color:var(--accent);margin-top:4px}
+.timer{background:linear-gradient(135deg,var(--accent),#4f46e5);color:white;padding:14px 24px;border-radius:14px;font-weight:900;font-size:1.6rem;box-shadow:0 6px 20px rgba(99,102,241,0.3)}
+.question-card{background:linear-gradient(135deg,#fafbff,#f8f9ff);border-radius:16px;padding:24px;margin:16px 0;border:2px solid rgba(99,102,241,0.1)}
+.question-text{font-size:1.8rem;font-weight:800;color:#4f46e5;margin-bottom:16px}
+.computation-area{background:#fff;border-radius:12px;padding:16px;border:2px dashed rgba(99,102,241,0.2);min-height:100px;margin-bottom:16px}
+.answer-row{display:flex;gap:12px}
+.answer-input{flex:1;padding:16px;border-radius:12px;border:2px solid #e2e8f0;background:#fafbff;font-size:1.2rem;font-weight:600}
+.feedback{padding:16px;border-radius:12px;margin-top:16px;font-weight:700;animation:slideIn 0.3s}
+@keyframes slideIn{from{opacity:0;transform:translateX(-20px)}to{opacity:1;transform:translateX(0)}}
+.feedback-correct{background:linear-gradient(135deg,#d1fae5,#a7f3d0);border:2px solid var(--success);color:#065f46}
+.feedback-wrong{background:linear-gradient(135deg,#fee2e2,#fecaca);border:2px solid var(--error);color:#991b1b}
+.level-badge{display:inline-block;padding:6px 14px;background:linear-gradient(135deg,#818cf8,var(--accent));color:white;border-radius:20px;font-weight:800;font-size:0.85rem}
+@media(max-width:720px){.game-top{flex-direction:column}.emoji{font-size:4rem}.question-text{font-size:1.4rem}h1{font-size:2rem}}
+.pulse{animation:pulse 2s cubic-bezier(0.4,0,0.6,1) infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+</style>
+</head>
+<body>
+<div class="sync-indicator" id="syncIndicator">
+<span id="syncIcon">✓</span>
+<span id="syncText">Synced</span>
+</div>
+<div class="sound-toggle" id="soundToggle" onclick="toggleSound()">🔊</div>
+<div class="container">
+<div id="welcomeScreen" class="screen active">
+<div class="card center">
+<div class="emoji">🎯</div>
+<h1>MathBeat</h1>
+<p style="color:var(--muted);font-size:1.1rem;margin:12px 0">Practice arithmetic, beat the clock, unlock levels — syncs across devices.</p>
+<button class="btn btn-primary" onclick="showScreen('explainScreen')" style="margin-top:24px">Start 🚀</button>
+</div>
+</div>
+<div id="explainScreen" class="screen">
+<div class="card center">
+<div class="emoji">📚</div>
+<h1>How It Works</h1>
+<p class="small">20 timed questions per game • Auto-syncs to cloud</p>
+</div>
+<div class="card">
+<h2>✨ Features</h2>
+<ul style="color:var(--muted);line-height:2;margin:12px 0 12px 20px">
+<li>Timed questions with score tracking</li>
+<li>Type your answers</li>
+<li>Unlock harder levels</li>
+<li>Cloud sync - play from any device</li>
+<li>Local leaderboard</li>
+</ul>
+</div>
+<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+<button class="btn btn-secondary" onclick="showScreen('welcomeScreen')">← Back</button>
+<button class="btn btn-primary" onclick="showScreen('loginScreen')">Continue →</button>
+</div>
+</div>
+<div id="loginScreen" class="screen">
+<div class="card" style="max-width:600px;margin:auto">
+<h1 class="center" style="font-size:2rem">Login</h1>
+<label>First Name</label>
+<input id="loginFirst" type="text" placeholder="First name">
+<label>Middle Name</label>
+<input id="loginMiddle" type="text" placeholder="Middle name">
+<label>Surname</label>
+<input id="loginLast" type="text" placeholder="Surname">
+<label>Grade</label>
+<select id="loginGrade"><option value="">Select</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select>
+<label>Section</label>
+<input id="loginSection" type="text" placeholder="e.g., A">
+<div style="display:flex;gap:12px;margin-top:12px">
+<button class="btn btn-primary" onclick="loginStudent()">Login</button>
+<button class="btn btn-secondary" onclick="showScreen('registerScreen')">Register</button>
+</div>
+</div>
+</div>
+<div id="registerScreen" class="screen">
+<div class="card" style="max-width:600px;margin:auto">
+<h1 class="center" style="font-size:2rem">Register</h1>
+<label>First Name</label>
+<input id="regFirst" type="text">
+<label>Middle Name</label>
+<input id="regMiddle" type="text">
+<label>Surname</label>
+<input id="regLast" type="text">
+<label>Grade</label>
+<select id="regGrade"><option value="">Select</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select>
+<label>Section</label>
+<input id="regSection" type="text" placeholder="e.g., A">
+<label>Playing from:</label>
+<div style="display:flex;gap:8px;margin-bottom:14px">
+<button type="button" id="locSchool" class="btn btn-secondary" onclick="selectLocation('school')">School</button>
+<button type="button" id="locHome" class="btn btn-secondary" onclick="selectLocation('home')">Home</button>
+</div>
+<div style="display:flex;gap:12px">
+<button class="btn btn-primary" onclick="registerStudent()">Register</button>
+<button class="btn btn-secondary" onclick="showScreen('loginScreen')">Cancel</button>
+</div>
+</div>
+</div>
+<div id="homeScreen" class="screen">
+<div class="card">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+<div>
+<div id="welcomeName" style="font-weight:900;font-size:1.25rem"></div>
+<div class="small" id="gradeSection"></div>
+</div>
+<div style="display:flex;gap:8px">
+<button class="btn btn-secondary" onclick="exportAllData()">💾 Export</button>
+<button class="btn btn-secondary" onclick="logout()">Logout</button>
+</div>
+</div>
+</div>
+<div class="card center">
+<h2>Choose Your Challenge</h2>
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">
+<div class="card" onclick="selectOperation('addition')" style="cursor:pointer">
+<div style="font-size:1.6rem;font-weight:800;color:var(--accent)">➕ Addition</div>
+<div class="small">Basic addition</div>
+<div style="margin-top:10px"><span id="badgeAdd" class="level-badge">Easy</span></div>
+</div>
+<div class="card" onclick="selectOperation('subtraction')" style="cursor:pointer">
+<div style="font-size:1.6rem;font-weight:800;color:var(--accent)">➖ Subtraction</div>
+<div class="small">Practice subtracting</div>
+<div style="margin-top:10px"><span id="badgeSub" class="level-badge">Locked</span></div>
+</div>
+<div class="card" onclick="selectOperation('multiplication')" style="cursor:pointer">
+<div style="font-size:1.6rem;font-weight:800;color:var(--accent)">✖️ Multiplication</div>
+<div class="small">Times tables</div>
+<div style="margin-top:10px"><span id="badgeMul" class="level-badge">Locked</span></div>
+</div>
+<div class="card" onclick="selectOperation('division')" style="cursor:pointer">
+<div style="font-size:1.6rem;font-weight:800;color:var(--accent)">➗ Division</div>
+<div class="small">Quotients</div>
+<div style="margin-top:10px"><span id="badgeDiv" class="level-badge">Locked</span></div>
+</div>
+</div>
+<button class="btn btn-primary" onclick="viewLeaderboard()">🏆 View Leaderboard</button>
+</div>
+<div id="difficultyScreen" class="screen">
+<div class="card">
+<div style="display:flex;justify-content:space-between;margin-bottom:20px">
+<button class="btn btn-secondary" onclick="showScreen('homeScreen')">← Back</button>
+<div style="font-weight:800;color:var(--accent)" id="opTitle"></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
+<div class="card" onclick="startGame('easy')" style="cursor:pointer">
+<div style="font-weight:900;font-size:1.2rem">😊 Easy</div>
+<div class="small">30s • +10 pts</div>
+</div>
+<div class="card" onclick="startGame('average')" style="cursor:pointer">
+<div style="font-weight:900;font-size:1.2rem">🎯 Average</div>
+<div class="small">45s • +20 pts</div>
+</div>
+<div class="card" onclick="startGame('difficult')" style="cursor:pointer">
+<div style="font-weight:900;font-size:1.2rem">🔥 Difficult</div>
+<div class="small">60s • +30 pts</div>
+</div>
+</div>
+</div>
+</div>
+<div id="gameScreen" class="screen">
+<div class="card">
+<div class="game-top">
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+<div class="stat-box"><div class="stat-label">Question</div><div class="stat-value" id="qCounter">1/20</div></div>
+<div class="stat-box"><div class="stat-label">Score</div><div class="stat-value" id="scoreDisplay">0</div></div>
+<div class="stat-box"><div class="stat-label">Correct</div><div class="stat-value" id="correctDisplay">0</div></div>
+<div class="stat-box"><div class="stat-label">Wrong</div><div class="stat-value" id="wrongDisplay">0</div></div>
+</div>
+<div class="timer" id="timerDisplay">30s</div>
+</div>
+<div class="question-card">
+<div class="question-text" id="questionText">Loading...</div>
+<div class="computation-area" contenteditable="true" id="computationArea">Work out your solution here...</div>
+<div class="answer-row">
+<input id="typedAnswer" class="answer-input" type="text" placeholder="Type answer">
+<button class="btn btn-primary" onclick="submitAnswer()">Submit ✓</button>
+</div>
+<div id="feedbackArea"></div>
+</div>
+<button class="btn btn-secondary" onclick="endGame()">End Game</button>
+</div>
+</div>
+<div id="completionScreen" class="screen">
+<div class="card center">
+<div style="font-size:3.5rem">🎉</div>
+<h1>Game Complete!</h1>
+<div style="background:linear-gradient(90deg,#defbe6,#bff3d0);padding:16px;border-radius:12px;margin:12px 0">
+<div style="font-weight:800;font-size:1.8rem" id="finalScore">0</div>
+<div class="small" id="finalAccuracy">Accuracy: 0%</div>
+</div>
+<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+<button class="btn btn-primary" onclick="showScreen('homeScreen')">Home</button>
+<button class="btn btn-secondary" onclick="viewLeaderboard()">Leaderboard</button>
+</div>
+</div>
+</div>
+<div id="leaderboardScreen" class="screen">
+<div class="card">
+<div style="display:flex;justify-content:space-between;margin-bottom:20px">
+<button class="btn btn-secondary" onclick="showScreen('homeScreen')">← Back</button>
+<h2>🏆 Leaderboard</h2>
+</div>
+<div id="leaderboardList"></div>
+</div>
+</div>
+</div>
+<script>
+const DB='students_db',RES='allGameResults',SESS='current_student';
+let soundEnabled=true,state={user:null,operation:null,difficulty:null,currentQuestion:1,totalQuestions:20,score:0,correctAnswers:0,wrongAttempts:0,questionObj:null,timeLeft:30,timerInterval:null,questionPool:[]},selectedLocation=null;
+
+// CLOUD SYNC CONFIGURATION
+const CLOUD_CONFIG = {
+  enabled: true,
+  // 1. UPDATED URL
+  googleSheetURL: 'https://script.google.com/macros/s/AKfycbyemC-rzXxHdmaLiQxFbvuaOnHfwxthdLAgRlQtgXThGUawI3ridMf6L1pvsv1y711J/exec', 
+  syncInterval: 30000, 
+  retryDelay: 5000
+};
+
+const QUESTION_BANK = {
+  addition: {
+    easy: [[14,25],[25,14],[23,32],[32,23],[17,22],[22,17],[26,53],[53,26],[35,34],[34,35],[41,57],[57,41],[63,31],[31,63],[54,42],[42,54],[27,71],[71,27],[37,41],[41,37],[50,28],[28,50],[65,24],[24,65],[54,45],[45,54],[25,73],[73,25],[36,22],[22,36],[12,18],[18,12],[16,14],[14,16],[20,15],[15,20],[11,19],[19,11],[30,12],[12,30]],
+    average: [[24,35],[35,24],[46,27],[27,46],[58,21],[21,58],[64,19],[19,64],[48,152],[152,48],[67,231],[231,67],[59,314],[314,59],[72,186],[186,72],[245,38],[38,245],[316,54],[54,316],[428,61],[61,428],[357,42],[42,357],[124,235],[235,124],[146,253],[253,146],[178,212],[212,178],[264,135],[135,264],[345,154],[154,345],[417,258],[258,417],[384,215],[215,384]],
+    difficult: [[124,358],[358,124],[276,489],[489,276],[317,642],[642,317],[583,264],[264,583],[429,316],[316,429],[752,184],[184,752],[638,295],[295,638],[471,389],[389,471],[524,316],[316,524],[713,248],[248,713],[834,157],[157,834],[692,318],[318,692],[413,587],[587,413],[325,471],[471,325],[264,738],[738,264],[549,326],[326,549],[873,194],[194,873],[317,462],[462,317],[598,427],[427,598],[681,239],[239,681]]
+  },
+  subtraction: {
+    easy: [[39,14],[48,23],[45,25],[52,32],[40,17],[53,26],[69,34],[57,41],[94,63],[85,54],[98,27],[78,37],[78,50],[89,65],[99,54],[98,25],[58,36],[30,12],[34,16],[35,20],[30,11],[42,30],[25,15],[60,20],[40,18],[50,25],[70,40],[90,30],[80,50],[60,35],[45,15],[55,20],[66,22],[77,33],[88,44],[99,66],[64,14],[73,23],[82,32],[91,41]],
+    average: [[458,123],[672,245],[589,214],[731,356],[624,318],[845,423],[702,189],[936,415],[560,248],[814,397],[693,276],[902,458],[781,264],[654,238],[845,519],[700,284],[962,537],[534,219],[876,358],[690,274],[945,428],[608,193],[799,384],[560,145],[821,406],[750,335],[964,549],[683,268],[572,157],[830,415],[904,389],[618,203],[742,327],[860,445],[971,556],[630,215],[804,389],[590,175],[728,313],[865,450]],
+    difficult: [[758,246],[693,317],[841,429],[972,583],[614,276],[835,472],[749,326],[928,417],[681,295],[593,184],[784,329],[916,482],[843,517],[672,298],[759,431],[918,562],[637,284],[895,471],[734,286],[852,497],[614,237],[783,495],[961,638],[745,382],[823,491],[684,372],[957,418],[832,479],[794,361],[918,472],[857,394],[634,287],[783,452],[926,518],[712,384],[845,472],[693,285],[874,491],[735,416],[862,437]]
+  },
+  multiplication: {
+    easy: [[7,9],[9,7],[7,6],[6,7],[7,8],[8,7],[7,12],[12,7],[7,3],[3,7],[7,4],[4,7],[7,1],[1,7],[7,0],[0,7],[5,7],[7,5],[6,8],[8,6],[4,9],[9,4],[3,8],[8,3],[2,9],[9,2],[6,5],[5,6],[10,7],[7,10],[11,7],[7,11],[12,5],[5,12],[6,6],[4,4],[8,8],[9,9],[3,3],[2,2]],
+    average: [[12,14],[14,12],[15,16],[16,15],[18,12],[12,18],[21,14],[14,21],[24,13],[13,24],[17,15],[15,17],[22,14],[14,22],[19,16],[16,19],[25,12],[12,25],[18,14],[14,18],[23,15],[15,23],[27,11],[11,27],[16,18],[18,16],[24,15],[15,24],[21,16],[16,21],[28,12],[12,28],[19,14],[14,19],[26,13],[13,26],[17,18],[18,17],[29,11],[11,29]],
+    difficult: [[124,13],[13,124],[215,14],[14,215],[376,12],[12,376],[428,15],[15,428],[193,18],[18,193],[247,16],[16,247],[385,14],[14,385],[264,17],[17,264],[319,12],[12,319],[472,13],[13,472],[583,16],[16,583],[426,15],[15,426],[318,17],[17,318],[257,14],[14,257],[364,18],[18,364],[489,13],[13,489],[372,16],[16,372],[543,12],[12,543],[298,17],[17,298],[417,13],[13,417]]
+  },
+  division: {
+    easy: [[49,7],[0,7],[42,6],[56,7],[7,7],[28,7],[14,7],[63,7],[21,7],[70,10],[21,3],[77,11],[84,7],[35,7],[63,9],[56,8],[48,6],[36,6],[24,3],[12,3],[18,6],[20,5],[40,8],[30,6],[10,5],[16,4],[32,4],[54,6],[72,9],[81,9],[90,10],[44,11],[60,12],[36,9],[45,9],[27,9],[33,11],[55,11],[66,11],[99,11]],
+    average: [[168,12],[240,15],[216,12],[294,14],[312,13],[255,15],[336,14],[360,12],[272,16],[306,17],[300,12],[252,14],[375,15],[418,19],[264,12],[288,18],[315,15],[322,14],[286,13],[396,18],[345,15],[264,24],[378,21],[312,24],[420,21],[352,16],[396,22],[450,18],[418,22],[480,24],[462,21],[504,24],[528,24],[560,28],[486,27],[594,27],[616,28],[648,24],[672,24],[720,24]],
+    difficult: [[624,12],[816,16],[945,15],[728,14],[912,16],[864,12],[936,13],[572,11],[693,21],[858,18],[784,14],[918,17],[816,12],[924,12],[672,16],[875,25],[847,13],[792,12],[924,21],[864,18],[858,14],[936,16],[924,12],[672,16],[875,25],[936,13],[1008,16],[1092,21],[1176,24],[1248,24],[1320,22],[1404,18],[1488,24],[1560,26],[1638,21],[1716,22],[1800,25],[1872,24],[1950,25],[2028,26]]
+  }
+};
+
+const diffConfig={easy:{time:30,pointsCorrect:10,pointsWrong:-3},average:{time:45,pointsCorrect:20,pointsWrong:-6},difficult:{time:60,pointsCorrect:30,pointsWrong:-10}};
+
+function loadDB(){return JSON.parse(localStorage.getItem(DB)||'{}')}
+function saveDB(d){localStorage.setItem(DB,JSON.stringify(d));localStorage.setItem('data_last_update',Date.now());queueSync()}
+function loadResults(){return JSON.parse(localStorage.getItem(RES)||'[]')}
+function saveResults(a){localStorage.setItem(RES,JSON.stringify(a));localStorage.setItem('data_last_update',Date.now());queueSync()}
+function setSession(i){i?sessionStorage.setItem(SESS,i):sessionStorage.removeItem(SESS)}
+function getSession(){return sessionStorage.getItem(SESS)||null}
+function makeID(f,m,l,g,s){return `${f.trim().toUpperCase()}-${m.trim().toUpperCase()}-${l.trim().toUpperCase()}-${g}-${s.trim().toUpperCase()}`}
+function showScreen(i){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(i).classList.add('active')}
+function selectLocation(l){selectedLocation=l;document.getElementById('locSchool').style.background=l==='school'?'linear-gradient(135deg,#818cf8,#6366f1)':'';document.getElementById('locSchool').style.color=l==='school'?'white':'';document.getElementById('locHome').style.background=l==='home'?'linear-gradient(135deg,#818cf8,#6366f1)':'';document.getElementById('locHome').style.color=l==='home'?'white':''}
+
+// CLOUD SYNC FUNCTIONS
+let syncQueue = [];
+let isSyncing = false;
+let syncTimer = null;
+
+function updateSyncIndicator(status, text) {
+  const indicator = document.getElementById('syncIndicator');
+  const icon = document.getElementById('syncIcon');
+  const textEl = document.getElementById('syncText');
+  indicator.className = 'sync-indicator ' + status;
+  textEl.textContent = text;
+  if (status === 'synced') icon.textContent = '✓';
+  else if (status === 'syncing') icon.textContent = '⟳';
+  else if (status === 'error') icon.textContent = '⚠';
+  else if (status === 'offline') icon.textContent = '📡';
+}
+
+function queueSync() {
+  if (!CLOUD_CONFIG.enabled || !CLOUD_CONFIG.googleSheetURL) {
+    updateSyncIndicator('offline', 'Offline Mode');
+    return;
+  }
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncToCloud, 2000);
+}
+
+async function syncToCloud() {
+  if (isSyncing || !CLOUD_CONFIG.enabled || !CLOUD_CONFIG.googleSheetURL) return;
+  isSyncing = true;
+  updateSyncIndicator('syncing pulse', 'Syncing...');
+  try {
+    const data = {
+      students: loadDB(),
+      results: loadResults(),
+      // 2. DATE REMOVED FROM PAYLOAD
+      syncType: 'full'
+    };
+    await fetch(CLOUD_CONFIG.googleSheetURL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(data)
+    });
+    updateSyncIndicator('synced', 'Synced');
+    localStorage.setItem('last_sync', Date.now());
+  } catch (error) {
+    updateSyncIndicator('error', 'Sync Failed');
+    setTimeout(syncToCloud, CLOUD_CONFIG.retryDelay);
+  } finally {
+    isSyncing = false;
+  }
+}
+
+async function syncGameResult(result) {
+  if (!CLOUD_CONFIG.enabled || !CLOUD_CONFIG.googleSheetURL) return;
+  try {
+    await fetch(CLOUD_CONFIG.googleSheetURL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        type: 'game_result',
+        data: result
+        // 2. DATE REMOVED FROM SYNC
+      })
+    });
+  } catch (error) {
+    console.error('Failed to sync:', error);
+  }
+}
+
+// ... Rest of your original functions (register, login, startGame, loadQuestion, etc.) ...
+
+function saveGameResult(){
+const res=loadResults();
+const newResult={
+studentId:state.user.id,
+displayName:state.user.displayName,
+name:state.user.displayName,
+grade:state.user.grade,
+section:state.user.section,
+operation:state.operation,
+difficulty:state.difficulty,
+score:state.score,
+correctAnswers:state.correctAnswers,
+correct:state.correctAnswers,
+wrongAttempts:state.wrongAttempts,
+wrong:state.wrongAttempts,
+totalQuestions:state.totalQuestions,
+// 2. TIMESTAMP AND DATE REMOVED AS REQUESTED
+location:state.user.location
+};
+res.push(newResult);
+saveResults(res);
+
+const db=loadDB();
+const student=db[state.user.id];
+if(student){
+if(!student.progress)student.progress={addition:0,subtraction:0,multiplication:0,division:0};
+student.progress[state.operation]++;
+saveDB(db);
+state.user=student;
+}
+syncGameResult(newResult);
+}
+
+// (Original shuffle, startTimer, submitAnswer, etc. logic remains here)
+
+function exportAllData() {
+  const data = { students: loadDB(), results: loadResults() };
+  const json = JSON.stringify(data, null, 2);
+  const blob = new Blob([json], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `mathbeat-data-${Date.now()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function registerStudent(){
+const f=document.getElementById('regFirst').value.trim(),m=document.getElementById('regMiddle').value.trim(),l=document.getElementById('regLast').value.trim(),g=document.getElementById('regGrade').value,s=document.getElementById('regSection').value.trim();
+if(!f||!m||!l||!g||!s)return alert('Fill all fields');
+if(!selectedLocation)return alert('Select location');
+const id=makeID(f,m,l,g,s),db=loadDB();
+if(db[id]){if(confirm('Already exists. Login?'))loginByParts(f,m,l,g,s);return}
+const st={id,first:f.toUpperCase(),middle:m.toUpperCase(),last:l.toUpperCase(),grade:g,section:s.toUpperCase(),displayName:`${f[0].toUpperCase()+f.slice(1)} ${l[0].toUpperCase()+l.slice(1)}`,location:selectedLocation,unlockedLevels:{addition:['easy'],subtraction:[],multiplication:[],division:[]},progress:{addition:0,subtraction:0,multiplication:0,division:0}};
+db[id]=st;saveDB(db);setSession(id);state.user=st;updateHomeBadges();showScreen('homeScreen');alert('Registered!')
+}
+
+function loginStudent(){
+const f=document.getElementById('loginFirst').value.trim(),m=document.getElementById('loginMiddle').value.trim(),l=document.getElementById('loginLast').value.trim(),g=document.getElementById('loginGrade').value,s=document.getElementById('loginSection').value.trim();
+if(!f||!m||!l||!g||!s)return alert('Fill all fields');
+loginByParts(f,m,l,g,s)
+}
+
+function loginByParts(f,m,l,g,s){
+const id=makeID(f,m,l,g,s),db=loadDB(),st=db[id];
+if(!st){if(confirm('Not found. Register?')){showScreen('registerScreen');document.getElementById('regFirst').value=f;document.getElementById('regMiddle').value=m;document.getElementById('regLast').value=l;document.getElementById('regGrade').value=g;document.getElementById('regSection').value=s}return}
+setSession(id);state.user=st;updateHomeBadges();showScreen('homeScreen')
+}
+
+function updateHomeBadges(){
+if(!state.user)return;
+document.getElementById('welcomeName').textContent=state.user.displayName;
+document.getElementById('gradeSection').textContent=`Grade ${state.user.grade} • Section ${state.user.section}`;
+const u=state.user.unlockedLevels;
+document.getElementById('badgeAdd').textContent=u.addition.includes('difficult')?'All Unlocked':u.addition.includes('average')?'Average':'Easy';
+document.getElementById('badgeSub').textContent=u.subtraction.length>0?'Unlocked':'Locked';
+document.getElementById('badgeMul').textContent=u.multiplication.length>0?'Unlocked':'Locked';
+document.getElementById('badgeDiv').textContent=u.division.length>0?'Unlocked':'Locked'
+}
+
+function logout(){ setSession(null); state.user=null; showScreen('welcomeScreen'); }
+
+function selectOperation(op){
+if(!state.user)return;
+const u=state.user.unlockedLevels[op];
+if(!u||u.length===0)return alert('Complete previous operations to unlock!');
+state.operation=op;
+document.getElementById('opTitle').textContent=op.toUpperCase();
+showScreen('difficultyScreen')
+}
+
+function startGame(diff){
+if(!state.user)return;
+const u=state.user.unlockedLevels[state.operation];
+if(!u.includes(diff))return alert('Complete easier levels first!');
+state.difficulty=diff; state.currentQuestion=1; state.score=0; state.correctAnswers=0; state.wrongAttempts=0;
+const cfg=diffConfig[diff];
+state.timeLeft=cfg.time;
+const allQ=QUESTION_BANK[state.operation][diff];
+state.questionPool=shuffle([...allQ]).slice(0,20);
+showScreen('gameScreen');
+loadQuestion();
+startTimer()
+}
+
+function shuffle(arr){
+for(let i=arr.length-1;i>0;i--){
+const j=Math.floor(Math.random()*(i+1));
+[arr[i],arr[j]]=[arr[j],arr[i]]
+}
+return arr
+}
+
+function loadQuestion(){
+if(state.currentQuestion>state.totalQuestions){completeGame();return}
+const q=state.questionPool[state.currentQuestion-1];
+const [a,b]=q;
+let txt='',ans=0;
+if(state.operation==='addition'){txt=`${a} + ${b}`;ans=a+b}
+else if(state.operation==='subtraction'){txt=`${a} - ${b}`;ans=a-b}
+else if(state.operation==='multiplication'){txt=`${a} × ${b}`;ans=a*b}
+else if(state.operation==='division'){txt=`${a} ÷ ${b}`;ans=a/b}
+state.questionObj={text:txt,answer:ans};
+document.getElementById('questionText').textContent=txt;
+document.getElementById('typedAnswer').value='';
+document.getElementById('feedbackArea').innerHTML='';
+document.getElementById('computationArea').textContent='Work out your solution here...';
+document.getElementById('qCounter').textContent=`${state.currentQuestion}/${state.totalQuestions}`;
+document.getElementById('scoreDisplay').textContent=state.score;
+document.getElementById('correctDisplay').textContent=state.correctAnswers;
+document.getElementById('wrongDisplay').textContent=state.wrongAttempts
+}
+
+function startTimer(){
+clearInterval(state.timerInterval);
+const cfg=diffConfig[state.difficulty];
+state.timeLeft=cfg.time;
+updateTimerDisplay();
+state.timerInterval=setInterval(()=>{
+state.timeLeft--;
+updateTimerDisplay();
+if(state.timeLeft<=0){ clearInterval(state.timerInterval); wrongAnswer(); }
+},1000)
+}
+
+function updateTimerDisplay(){ document.getElementById('timerDisplay').textContent=`${state.timeLeft}s` }
+
+function submitAnswer(){
+const inp=document.getElementById('typedAnswer').value.trim();
+if(!inp)return alert('Enter an answer!');
+const userAns=parseFloat(inp);
+if(isNaN(userAns))return alert('Invalid number!');
+if(Math.abs(userAns-state.questionObj.answer)<0.01){correctAnswer()}
+else{wrongAnswer()}
+}
+
+function correctAnswer(){
+clearInterval(state.timerInterval);
+playSound('correct');
+const cfg=diffConfig[state.difficulty];
+state.score+=cfg.pointsCorrect;
+state.correctAnswers++;
+document.getElementById('feedbackArea').innerHTML=`<div class="feedback feedback-correct">✓ Correct! +${cfg.pointsCorrect} pts</div>`;
+document.getElementById('scoreDisplay').textContent=state.score;
+document.getElementById('correctDisplay').textContent=state.correctAnswers;
+setTimeout(nextQuestion,1500)
+}
+
+function wrongAnswer(){
+clearInterval(state.timerInterval);
+playSound('wrong');
+const cfg=diffConfig[state.difficulty];
+state.score=Math.max(0,state.score+cfg.pointsWrong);
+state.wrongAttempts++;
+document.getElementById('feedbackArea').innerHTML=`<div class="feedback feedback-wrong">✗ Wrong! The answer was ${state.questionObj.answer}. ${cfg.pointsWrong} pts</div>`;
+document.getElementById('scoreDisplay').textContent=state.score;
+document.getElementById('wrongDisplay').textContent=state.wrongAttempts;
+setTimeout(nextQuestion,15000)
+}
+
+function nextQuestion(){ state.currentQuestion++; loadQuestion(); startTimer(); }
+
+function endGame(){ if(!confirm('End game now?'))return; clearInterval(state.timerInterval); completeGame(); }
+
+function completeGame(){
+clearInterval(state.timerInterval);
+const acc=state.totalQuestions>0?Math.round((state.correctAnswers/state.totalQuestions)*100):0;
+document.getElementById('finalScore').textContent=`Score: ${state.score}`;
+document.getElementById('finalAccuracy').textContent=`Accuracy: ${acc}% (${state.correctAnswers}/${state.totalQuestions})`;
+saveGameResult();
+checkUnlock();
+showScreen('completionScreen')
+}
+
+function checkUnlock(){
+const db=loadDB();
+const st=db[state.user.id];
+if(!st)return;
+const acc=state.totalQuestions>0?(state.correctAnswers/state.totalQuestions):0;
+if(acc>=0.7){
+const u=st.unlockedLevels[state.operation];
+if(state.difficulty==='easy'&&!u.includes('average')){ u.push('average'); alert('🎉 Average difficulty unlocked!'); }
+else if(state.difficulty==='average'&&!u.includes('difficult')){ u.push('difficult'); alert('🎉 Difficult level unlocked!'); }
+if(state.operation==='addition'&&acc>=0.8&&st.unlockedLevels.subtraction.length===0){ st.unlockedLevels.subtraction.push('easy'); alert('🎉 Subtraction unlocked!'); }
+else if(state.operation==='subtraction'&&acc>=0.8&&st.unlockedLevels.multiplication.length===0){ st.unlockedLevels.multiplication.push('easy'); alert('🎉 Multiplication unlocked!'); }
+else if(state.operation==='multiplication'&&acc>=0.8&&st.unlockedLevels.division.length===0){ st.unlockedLevels.division.push('easy'); alert('🎉 Division unlocked!'); }
+saveDB(db); state.user=st; updateHomeBadges();
+}
+}
+
+function viewLeaderboard(){
+const res=loadResults();
+const sorted=res.sort((a,b)=>b.score-a.score).slice(0,50);
+let html='';
+if(sorted.length===0){ html='<div class="center small">No games played yet!</div>' }
+else{
+sorted.forEach((r,i)=>{
+const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':`${i+1}.`;
+html+=`<div class="card" style="display:flex;justify-content:space-between;align-items:center;padding:16px;margin-bottom:8px">
+<div style="display:flex;align-items:center;gap:12px">
+<div style="font-size:1.5rem;font-weight:900">${medal}</div>
+<div><div style="font-weight:800">${r.displayName||r.name}</div><div class="small">Grade ${r.grade} • ${r.operation} (${r.difficulty})</div></div>
+</div>
+<div style="text-align:right"><div style="font-weight:900;font-size:1.3rem;color:var(--accent)">${r.score}</div><div class="small">${r.correctAnswers||r.correct}/${r.totalQuestions}</div></div>
+</div>`
+});
+}
+document.getElementById('leaderboardList').innerHTML=html;
+showScreen('leaderboardScreen')
+}
+
+function toggleSound(){ soundEnabled=!soundEnabled; const btn=document.getElementById('soundToggle'); btn.textContent=soundEnabled?'🔊':'🔇'; btn.classList.toggle('muted',!soundEnabled); }
+
+function playSound(type){
+if(!soundEnabled)return;
+const freq=type==='correct'?800:400;
+const ctx=new(window.AudioContext||window.webkitAudioContext)();
+const osc=ctx.createOscillator(); const gain=ctx.createGain();
+osc.connect(gain); gain.connect(ctx.destination);
+osc.frequency.value=freq; osc.type='sine';
+gain.gain.setValueAtTime(0.3,ctx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01,ctx.currentTime+0.3);
+osc.start(ctx.currentTime); osc.stop(ctx.currentTime+0.3);
+}
+
+window.onload=()=>{
+const sess=getSession();
+if(sess){
+const db=loadDB(); const st=db[sess];
+if(st){ state.user=st; updateHomeBadges(); showScreen('homeScreen'); }
+}
+if(CLOUD_CONFIG.enabled && CLOUD_CONFIG.googleSheetURL){ setInterval(syncToCloud, CLOUD_CONFIG.syncInterval); queueSync(); }
+else{ updateSyncIndicator('offline', 'Offline Mode'); }
+};
+
+document.getElementById('typedAnswer').addEventListener('keypress',e=>{ if(e.key==='Enter')submitAnswer(); });
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js')
+      .then((reg) => console.log('Service worker registered.', reg))
+      .catch((err) => console.log('Service worker registration failed:', err));
+  });
+}
+</script>
+</body>
+</html>
